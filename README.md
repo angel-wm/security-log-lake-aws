@@ -1,6 +1,6 @@
-English | [Español](README.es.md)
-
 # Security Log Lake & Traffic Insights on AWS
+
+[Ver versión en español](README.es.md)
 
 Security Log Lake is a serverless security-analytics pipeline for synthetic firewall, VPN, and VPC Flow telemetry. It generates raw logs, normalizes them with an event-driven AWS Lambda function, queries the processed data with Amazon Athena, and presents the resulting analysis in Power BI.
 
@@ -60,11 +60,11 @@ For the complete deployment path and substitutions, use the [Setup Guide](docs/s
 
      The fresh run writes 90 CSV files: 30 days × 3 sources × 5,000 records per source/day, or 450,000 records total. Because dates and random values are generated at runtime, its findings will not match the published metrics exactly.
 
-3. Follow the [Setup Guide](docs/setup.md) to create the S3 prefixes, upload the selected source dataset, deploy the Lambda parser, configure the S3 trigger, and substitute your AWS identifiers.
+3. Follow the [Setup Guide](docs/setup.md) to configure S3, deploy the Lambda parser, and enable the S3 trigger before uploading the selected dataset.
 
 4. Run `athena/queries/01_create_tables.sql`, then execute Q1–Q9 from `athena/queries/02_analytics.sql`.
 
-5. Use the resulting CSVs in `powerbi/data/` to refresh the Power BI reporting layer.
+5. Open the [Power BI report](powerbi/security-log-lake.pbix) in Power BI Desktop. It refreshes from the published CSVs on GitHub by default. To use your own Athena results, [set the results folder once](docs/setup.md#open-and-refresh-the-power-bi-report).
 
 If Lambda is not processing uploaded files or another deployment step fails, use the [troubleshooting section](docs/setup.md#10-troubleshooting).
 
@@ -152,25 +152,27 @@ Because the Lambda layer maps firewall `DROP` to `DENY`, the Q9 `dropped` column
 
 ## Dashboard evidence
 
-The screenshots below are portfolio evidence from the committed reporting run. The underlying result CSVs are versioned under `powerbi/data/`.
+The screenshots show the report for February 22–March 23, 2026. You can [download the Power BI report](powerbi/security-log-lake.pbix) to explore the imported data in Power BI Desktop or inspect the [nine result CSVs](powerbi/data/) directly on GitHub.
 
 ### Executive Overview
 
 ![Executive Overview](docs/screenshots/dashboard-executive.png)
 
-The executive page summarizes 150,000 firewall events across 30 days, blocked traffic, hourly patterns, top blocked IPs, and denied traffic by country.
+The executive page summarizes 150,000 firewall events and 69,295 blocks. Its date selector applies to the KPI cards, the daily trend, and the hour-of-day chart. The Top 5 source IP and country charts rank blocked events across the full period.
 
 ### Network & Threat Analysis
 
 ![Network & Threat Analysis](docs/screenshots/dashboard-network.png)
 
-The network page combines severity-by-hour analysis, high-volume source IPs, and rejected VPC destination ports.
+The network page shows firewall severity by hour of day, the ten source IPs with the most transferred bytes, and the five VPC destination ports with the most rejected flows.
 
 ### VPN Analysis
 
 ![VPN Analysis](docs/screenshots/dashboard-vpn.png)
 
-The VPN page compares failed authentication by user, session activity, gateway traffic, and deviation from the fleet average.
+The VPN page shows VPN users with activity, failed authentication attempts, and decimal gigabytes transferred. The gateway selector changes the transfer card. Two charts compare failed authentication with the user average and traffic across both gateways.
+
+The [report model notes](docs/data-dictionary.md#53-report-pages-and-filters) explain the source tables, ranking calculations, and filter scope.
 
 ## Published findings
 
@@ -201,13 +203,15 @@ Choose the document based on what you need to do:
 | Inspect table definitions | [Athena DDL](athena/queries/01_create_tables.sql) |
 | Inspect analytical logic | [Athena analytics queries](athena/queries/02_analytics.sql) |
 | Review dashboard evidence | [Dashboard screenshots](docs/screenshots/) |
+| Open or refresh the report | [Power BI report](powerbi/security-log-lake.pbix) · [Refresh steps](docs/setup.md#open-and-refresh-the-power-bi-report) |
 
 ## Repository structure
 
 ```text
 security-log-lake-aws/
 ├── ingestion/
-│   └── generate_logs.py
+│   ├── generate_logs.py
+│   └── sample-logs/
 ├── lambda/
 │   └── parser/
 │       ├── handler.py
@@ -219,6 +223,7 @@ security-log-lake-aws/
 │       ├── 01_create_tables.sql
 │       └── 02_analytics.sql
 ├── powerbi/
+│   ├── security-log-lake.pbix
 │   └── data/
 ├── docs/
 │   ├── setup.md

@@ -86,7 +86,9 @@ After normalization by `lambda/parser/handler.py`, files are stored in `s3://YOU
 |---|---|---|---|
 | `_source` | STRING | Log source type, detected from S3 key prefix | `firewall`, `vpn`, `vpc-flow` |
 | `_processed_at` | STRING | UTC timestamp when Lambda processed the record | `2026-03-15T14:32:07` |
-| `_has_issues` | BOOLEAN | Whether the record had missing or empty required fields | `True`, `False` |
+| `_has_issues` | BOOLEAN | Whether the parser found an expected field missing or empty | `True`, `False` |
+
+The current parser checks every expected field for presence and empty strings. Successful VPN records intentionally have an empty `failure_reason`, which currently flags 120,122 of the 150,000 published VPN records. Those flags reflect the parser rule, and the records are retained in the query inputs.
 
 ### 2.2 Normalized Fields
 
@@ -197,11 +199,11 @@ CSV files stored in `powerbi/data/`, produced by the queries in `athena/queries/
 
 ## 5. Power BI DAX Measures
 
-All measures live in the Power BI model and are calculated at query time from the imported CSV tables.
+All explicit measures live in the model's `_Measures` table. The source tables below indicate which imported CSVs each measure reads.
 
 ### 5.1 Executive Overview Measures
 
-| Measure | Table | Formula Summary | Description |
+| Measure | Source table | Formula Summary | Description |
 |---|---|---|---|
 | `Block Rate Percentage` | `q9_daily_summary` | `SUM(blocked) / SUM(total_events)` | Ratio of blocked events to total events across the selected date range |
 
@@ -216,14 +218,17 @@ DIVIDE(
 
 ### 5.2 VPN Analysis Measures
 
-| Measure | Table | Formula Summary | Description |
+| Measure | Source table | Formula Summary | Description |
 |---|---|---|---|
-| `Active VPN Users` | `q5_vpn_sessions` | `DISTINCTCOUNT(user)` | Count of unique users with at least one successful VPN session |
-| `VPN Data GB` | `q5_vpn_sessions` | `SUM(total_bytes) / 1,000,000,000` | Total bytes transferred across all VPN sessions, expressed in gigabytes |
-| `VPN Session Hours` | `q5_vpn_sessions` | `SUM(total_session_sec) / 3600` | Total session time across all users and gateways, expressed in hours |
+| `Active VPN Users` | `q5_vpn_sessions` | `DISTINCTCOUNT(user)` | Users with at least one VPN event whose status is `SUCCESS` |
+| `Total VPN Failed` | `q4_vpn_failed_auth` | `SUM(failed_attempts)` | Failed authentications across the users included in the Q4 export |
+| `Total VPN Bytes` | `q5_vpn_sessions` | `SUM(total_bytes)` | Total bytes summed across user and gateway groups |
+| `Total VPN Sessions` | `q5_vpn_sessions` | `COUNTROWS(FILTER(q5_vpn_sessions, q5_vpn_sessions[total_session_sec] > 0))` | Counts user and gateway groups with positive duration. Q5 aggregates all events with status `SUCCESS` at that grain. |
+| `VPN Data GB` | `q5_vpn_sessions` | `SUM(total_bytes) / 1,000,000,000` | Total data transferred in decimal gigabytes |
+| `VPN Session Hours` | `q5_vpn_sessions` | `SUM(total_session_sec) / 3600` | Sum of reported duration across successful events, expressed in hours |
 | `Failed Auth Avg All Users` | `q4_vpn_failed_auth` | `AVERAGE(failed_attempts)` ignoring user filter | Baseline average failed attempts across all users, used as denominator for deviation |
 | `Failed Auth vs Avg %` | `q4_vpn_failed_auth` | `(user_total - avg_all) / avg_all` | Each user's failed auth count as a percentage deviation from the fleet average |
-| `Failed Auth Color` | `q4_vpn_failed_auth` | Conditional on `Failed Auth vs Avg %` | Returns `#FF4D4F` (red) for above-average, `#7DD3FC` (blue) for below — drives dynamic bar color in the chart |
+| `Failed Auth Color` | `q4_vpn_failed_auth` | Conditional on `Failed Auth vs Avg %` | Red (`#FF4D4F`) at or above average, blue (`#7DD3FC`) below average |
 | `Gateway Traffic Imbalance %` | `q5_vpn_sessions` | `ABS(GW01 - GW02) / AVG(GW01, GW02)` | Measures how unevenly traffic is distributed between the two VPN gateways per user |
 
 ```dax
@@ -258,6 +263,18 @@ VAR AvgVal = DIVIDE(GW01 + GW02, 2, 0)
 RETURN
     DIVIDE(ABS(GW01 - GW02), AvgVal, 0)
 ```
+
+### 5.3 Report pages and filters
+
+The [Power BI report](../powerbi/security-log-lake.pbix) imports the nine published query outputs. The `GetResultCsv` Power Query function reads the public GitHub exports when `ResultsFolder` is blank and reads local files when it contains a folder path. [Refresh instructions](setup.md#open-and-refresh-the-power-bi-report)
+
+| Page | Source queries | Filter scope |
+| --- | --- | --- |
+| Executive Overview | Q9 for the KPI cards and daily trend. Q2 for traffic by hour of day, with `RESET` excluded. Q1 and Q8 for the rankings. | The date selector filters Q9. A one-way relationship from `q9_daily_summary[day]` to `q2_traffic_by_hour[date]` applies the same dates to the hourly visual. Q1 and Q8 are aggregated across the full run. |
+| Network & Threat Analysis | Q7 for firewall severity by hour of day, Q3 for traffic volume by source IP, and Q6 for denied flows by destination port. | All three summarize the full run. The source IP chart shows the ten Q3 rows. The port chart ranks by rejected flows and shows five ports. |
+| VPN Analysis | Q4 for failed authentications and deviation from average. Q5 for users, transfer volume, and gateway imbalance. | Q4 has a one-way relationship into Q5 by user. The gateway filter limits the data transferred measure. The imbalance calculation explicitly evaluates the two gateways for each user. |
+
+The Top 5 visuals use `SUM(blocked_count)` for source IPs, `SUM(denied_count)` for countries, and `SUM(rejected_count)` for destination ports. Each source contains one row per category. For the published run, port `22` ranks second with 7,512 rejected flows and `IN` ranks second with 6,999 denied firewall events.
 
 ---
 

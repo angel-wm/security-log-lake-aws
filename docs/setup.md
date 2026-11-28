@@ -44,9 +44,9 @@ $BUCKET = "YOUR-BUCKET-NAME"
 
 1. [Clone and configure AWS](#1-clone-and-configure-aws)
 2. [Create the S3 structure](#2-create-the-s3-structure)
-3. [Choose and upload source logs](#3-choose-and-upload-source-logs)
+3. [Choose source logs](#3-choose-source-logs)
 4. [Deploy the Lambda parser](#4-deploy-the-lambda-parser)
-5. [Configure the S3 trigger](#5-configure-the-s3-trigger)
+5. [Configure the S3 trigger and upload the logs](#5-configure-the-s3-trigger-and-upload-the-logs)
 6. [Create Athena tables and run analytics](#6-create-athena-tables-and-run-analytics)
 7. [Prepare Power BI result files](#7-prepare-power-bi-result-files)
 8. [Re-run the pipeline](#8-re-run-the-pipeline)
@@ -81,7 +81,11 @@ aws sts get-caller-identity
 
 ## 2. Create the S3 structure
 
-S3 prefixes are used as the project folder structure.
+For a new deployment in `us-east-1`, create a bucket with a globally unique name. Use the same AWS Region for the bucket and Lambda function.
+
+```powershell
+aws s3api create-bucket --bucket $BUCKET --region us-east-1
+```
 
 Create the required prefixes:
 
@@ -111,15 +115,15 @@ aws s3 ls s3://$BUCKET --recursive
 aws athena get-work-group --work-group primary
 ```
 
-## 3. Choose and upload source logs
+## 3. Choose source logs
 
-The repository includes 90 version-controlled CSVs under `ingestion/sample-logs/`. Choose one of the following paths before uploading anything to S3.
+The repository includes 90 version-controlled CSVs under `ingestion/sample-logs/`. Select the dataset now and upload it after configuring the S3 trigger in step 5.
 
 ### Path A — replay the published run
 
 Use this path when you want the source dataset to match the committed portfolio evidence and published findings.
 
-Do not run the generator. Keep the 90 committed CSVs exactly as cloned and continue to the upload commands below.
+Keep the 90 committed CSVs exactly as cloned and continue to the Lambda deployment.
 
 Expected local source dataset:
 
@@ -156,23 +160,6 @@ The new dataset will not reproduce the published metrics exactly. If you want to
 Remove-Item ingestion/sample-logs/*.csv
 git restore ingestion/sample-logs
 ```
-
-### Upload the selected dataset
-
-Upload each source to the matching raw prefix:
-
-```powershell
-aws s3 cp ingestion/sample-logs/ s3://$BUCKET/raw/firewall/ `
-  --recursive --exclude "*" --include "firewall_*.csv"
-
-aws s3 cp ingestion/sample-logs/ s3://$BUCKET/raw/vpn/ `
-  --recursive --exclude "*" --include "vpn_*.csv"
-
-aws s3 cp ingestion/sample-logs/ s3://$BUCKET/raw/vpc-flow/ `
-  --recursive --exclude "*" --include "vpc-flow_*.csv"
-```
-
-If the Lambda trigger is already configured, processed files should begin appearing under `processed/`. During an initial deployment, continue with the Lambda steps first.
 
 ## 4. Deploy the Lambda parser
 
@@ -238,7 +225,7 @@ aws lambda update-function-code `
 cd ../..
 ```
 
-## 5. Configure the S3 trigger
+## 5. Configure the S3 trigger and upload the logs
 
 First, replace the `LambdaFunctionArn` in `lambda/parser/s3-notification.json` with the ARN of the function created in your AWS account.
 
@@ -261,14 +248,33 @@ aws s3api put-bucket-notification-configuration `
   --notification-configuration file://lambda/parser/s3-notification.json
 ```
 
-Verify the notification and monitor execution:
+Verify the notification:
 
 ```powershell
 aws s3api get-bucket-notification-configuration --bucket $BUCKET
-aws logs tail /aws/lambda/security-log-lake-parser --follow
 ```
 
-Upload or re-upload a test CSV under the matching `raw/<source>/` prefix and verify that a corresponding object appears under `processed/<source>/`.
+### Upload the selected dataset
+
+Upload each source to the matching raw prefix after enabling the notification. The trigger reacts to new object creation events, so upload the selected dataset again if you uploaded it earlier.
+
+```powershell
+aws s3 cp ingestion/sample-logs/ s3://$BUCKET/raw/firewall/ `
+  --recursive --exclude "*" --include "firewall_*.csv"
+
+aws s3 cp ingestion/sample-logs/ s3://$BUCKET/raw/vpn/ `
+  --recursive --exclude "*" --include "vpn_*.csv"
+
+aws s3 cp ingestion/sample-logs/ s3://$BUCKET/raw/vpc-flow/ `
+  --recursive --exclude "*" --include "vpc-flow_*.csv"
+```
+
+Verify that all 30 files per source appear under the corresponding `processed/` prefixes before querying Athena.
+
+```powershell
+aws s3 ls s3://$BUCKET/processed/ --recursive
+aws logs tail /aws/lambda/security-log-lake-parser
+```
 
 ## 6. Create Athena tables and run analytics
 
@@ -288,7 +294,7 @@ s3://YOUR-BUCKET-NAME/processed/vpc-flow/
 
 ### Create external tables
 
-Run the full contents of `athena/queries/01_create_tables.sql` in the Athena Query Editor.
+Run the statements in `athena/queries/01_create_tables.sql` one at a time in the Athena Query Editor, starting with `CREATE DATABASE`.
 
 Expected objects:
 
@@ -340,7 +346,19 @@ Get-ChildItem -Filter "*.csv" | ForEach-Object {
 }
 ```
 
-Rename the files to the Q1–Q9 names above, then refresh the Power BI model that consumes them.
+Rename the files to the Q1–Q9 names above so the report can load them.
+
+### Open and refresh the Power BI report
+
+Open [`powerbi/security-log-lake.pbix`](../powerbi/security-log-lake.pbix) in Power BI Desktop to explore the imported snapshot. You can open the PBIX by itself. The published report uses the nine public result CSVs in the repository when you select **Home → Refresh**. If Power BI prompts for credentials for `raw.githubusercontent.com`, select **Anonymous**.
+
+To refresh from your own Athena results or a local copy of the published CSVs:
+
+1. Put the nine named files in one folder.
+2. In Power BI Desktop, use the **Home → Transform data** dropdown and select **Edit parameters**. Set `ResultsFolder` to the absolute path of the folder containing the CSVs.
+3. Apply the parameter change and run **Home → Refresh**. Clear `ResultsFolder` to use the published CSVs again.
+
+For the published snapshot, check for 150,000 firewall events, 69,295 blocks, 29,878 failed VPN authentications, and 301.2 GB transferred. The report's date selector starts with the available range.
 
 ## 8. Re-run the pipeline
 
@@ -382,7 +400,7 @@ To regenerate data cleanly:
    aws s3api put-object --bucket $BUCKET --key "processed/vpc-flow/"
    ```
 
-5. Upload each source again using the commands from [Choose and upload source logs](#3-choose-and-upload-source-logs).
+5. Upload each source again using the commands in [Upload the selected dataset](#upload-the-selected-dataset).
 
 6. Verify that processed objects are recreated and rerun the Athena queries.
 
@@ -490,6 +508,8 @@ python ingestion/generate_logs.py
 **Resolution:** inspect the affected query in Power Query Editor and update or remove the stale type step as appropriate.
 
 **Verify:** refresh completes using the current Q1–Q9 CSV schema.
+
+If you set `ResultsFolder`, check that the folder contains all nine expected filenames. Clear the parameter to refresh from the public GitHub files.
 
 ### Git uses the wrong identity on Windows
 
