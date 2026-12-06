@@ -2,6 +2,8 @@
 
 [Read the English version](README.md)
 
+[![Python 3.10+ para generar registros en local](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](#empieza-aquí) [![Licencia MIT](https://img.shields.io/badge/Licencia-MIT-blue)](LICENSE)
+
 Security Log Lake es un flujo de datos sin servidores que analiza registros sintéticos de firewall, VPN y VPC Flow Logs. Genera los registros, los normaliza con AWS Lambda al cargarlos en S3, consulta los datos procesados con Amazon Athena y presenta los resultados en Power BI.
 
 Dos ingenieros desarrollaron el proyecto para demostrar cómo se combinan la ingeniería de datos en la nube, el análisis de seguridad, Python, SQL y Power BI en un proyecto colaborativo con revisión de cambios.

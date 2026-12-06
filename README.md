@@ -2,6 +2,8 @@
 
 [Ver versión en español](README.es.md)
 
+[![Python 3.10+ for local log generation](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](#start-here) [![License MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
+
 Security Log Lake is a serverless security-analytics pipeline for synthetic firewall, VPN, and VPC Flow telemetry. It generates raw logs, normalizes them with an event-driven AWS Lambda function, queries the processed data with Amazon Athena, and presents the resulting analysis in Power BI.
 
 The repository is a portfolio project built by two engineers to demonstrate cloud data engineering, security analytics, SQL, Python, Power BI, and a pull-request-based collaboration workflow.
