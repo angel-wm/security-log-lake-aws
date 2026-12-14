@@ -8,6 +8,8 @@ Security Log Lake es un flujo de datos sin servidores que analiza registros sint
 
 Dos ingenieros desarrollaron el proyecto para demostrar cómo se combinan la ingeniería de datos en la nube, el análisis de seguridad, Python, SQL y Power BI en un proyecto colaborativo con revisión de cambios.
 
+**Estado: terminado y publicado.** El flujo publicado incluye generación de registros sintéticos, S3, Lambda, nueve consultas en Athena y tres páginas de Power BI. El particionado por fecha y Parquet quedan como mejoras futuras.
+
 ## Empieza aquí
 
 Este proyecto resulta especialmente útil si quieres inspeccionar o reproducir:
