@@ -8,6 +8,8 @@ Security Log Lake is a serverless security-analytics pipeline for synthetic fire
 
 The repository is a portfolio project built by two engineers to demonstrate cloud data engineering, security analytics, SQL, Python, Power BI, and a pull-request-based collaboration workflow.
 
+**Status: Complete and published.** The published workflow covers synthetic log generation, S3, Lambda, nine Athena queries and three Power BI pages. Date partitioning and Parquet are future optimizations.
+
 ## Start here
 
 This project is most useful if you want to inspect or reproduce:
